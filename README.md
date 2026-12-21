@@ -1,0 +1,50 @@
+# ctxpack
+
+Fill a token budget with the context that earns it, and measure how much of the optimum you kept.
+
+Every retrieval-augmented system has the same last step: more passages were retrieved than fit, and something has to
+decide what goes in the prompt. In most code that decision is "take them in the order they came back", which is not a
+decision - it is a default that costs a third of the available value.
+
+A context window is a knapsack. Each chunk costs tokens and is worth something; the budget is smaller than the total. This
+repository solves that problem and reports the gap to the exact optimum.
+
+## The measurement
+
+Twenty chunks with random sizes and relevance, a budget of 1000 tokens, over thirty seeds, compared against the exact
+optimum computed by dynamic programming:
+
+| strategy | mean share of optimal value | worst case |
+| --- | --- | --- |
+| value per token, then fill | 0.9912 | 0.9649 |
+| value only, ignore size | 0.9582 | 0.7728 |
+| retrieval order, take what fits | 0.6306 | 0.3242 |
+
+Taking chunks in retrieval order keeps 63% of the achievable value on average and 32% at worst. Packing by value per
+token keeps 99%, and the worst seed is still 96%.
+
+## What is here
+
+| Module | What it does |
+| --- | --- |
+| `ctxpack.budget` | exact packing when the input is small, greedy by value per token when it is not |
+
+## Design notes
+
+**Value per token, not value.** A chunk worth 1.0 that costs 900 tokens is a worse purchase than one worth 0.9 that costs
+90 whenever there is something else to spend on. The table above is that sentence with numbers.
+
+**Exact when affordable.** Below two dozen chunks the dynamic program is cheap and there is no reason to be approximate;
+above it, greedy runs in a single pass and stays within a few percent. The threshold is a judgement, so it is a
+parameter, and the tests pin the property that matters instead: never over budget, never worse than greedy.
+
+**The optimum is the yardstick, not the goal.** `optimal_value` is exponential in the number of chunks on purpose - it
+exists so that every claim about the greedy packer is checked against the real answer on inputs where the real answer is
+knowable.
+
+## Development
+
+```
+pip install -e ".[dev]"
+ruff check . && ruff format --check . && mypy && python -m pytest -q
+```

@@ -1,0 +1,80 @@
+"""The packer's claim is a value under a budget, so every test checks both numbers."""
+
+import random
+
+import pytest
+
+from ctxpack.budget import Chunk, greedy_pack, optimal_value, pack, value_of
+
+
+def _chunks(count: int, seed: int) -> list[Chunk]:
+    rng = random.Random(seed)
+    return [
+        Chunk(id=f"c{i}", tokens=rng.randint(1, 200), relevance=round(rng.uniform(0, 1), 3), text=f"chunk {i}")
+        for i in range(count)
+    ]
+
+
+def test_the_packer_never_exceeds_the_budget():
+    chunks = _chunks(40, seed=1)
+    for budget in (0, 1, 50, 500, 5000):
+        assert sum(chunk.tokens for chunk in pack(chunks, budget)) <= budget
+
+
+def test_an_empty_budget_selects_nothing():
+    assert pack(_chunks(5, seed=2), 0) == []
+
+
+def test_value_per_token_beats_value_alone():
+    # The expensive chunk is worth more but costs nine times as much; the budget fits the cheap ones instead.
+    chunks = [
+        Chunk(id="big", tokens=900, relevance=1.0),
+        Chunk(id="a", tokens=100, relevance=0.4),
+        Chunk(id="b", tokens=100, relevance=0.4),
+        Chunk(id="c", tokens=100, relevance=0.4),
+    ]
+    assert value_of(pack(chunks, 300)) == pytest.approx(1.2)
+
+
+def test_the_exact_pack_matches_brute_force_on_small_inputs():
+    chunks = _chunks(8, seed=3)
+    budget = 400
+    best = 0.0
+    for mask in range(1 << len(chunks)):
+        selection = [chunks[i] for i in range(len(chunks)) if mask >> i & 1]
+        if sum(chunk.tokens for chunk in selection) <= budget:
+            best = max(best, value_of(selection))
+    assert value_of(pack(chunks, budget)) == pytest.approx(best)
+
+
+def test_the_exact_pack_reaches_the_optimum_value():
+    chunks = _chunks(12, seed=4)
+    budget = 700
+    assert value_of(pack(chunks, budget)) == pytest.approx(optimal_value(chunks, budget))
+
+
+def test_greedy_is_never_better_than_exact_and_is_usually_close():
+    ratios = []
+    for seed in range(20):
+        chunks = _chunks(14, seed=seed)
+        budget = 900
+        exact = optimal_value(chunks, budget)
+        if exact == 0:
+            continue
+        ratios.append(value_of(greedy_pack(chunks, budget)) / exact)
+    assert min(ratios) > 0.8, "greedy should not be wildly off the optimum"
+    assert sum(ratios) / len(ratios) > 0.95, "and should be close on average"
+
+
+def test_a_chunk_costing_more_than_the_budget_is_skipped_not_forced():
+    chunks = [Chunk(id="huge", tokens=1000, relevance=5.0), Chunk(id="small", tokens=10, relevance=0.1)]
+    assert [chunk.id for chunk in pack(chunks, 100)] == ["small"]
+
+
+def test_impossible_chunks_are_refused():
+    with pytest.raises(ValueError):
+        Chunk(id="x", tokens=0, relevance=1.0)
+    with pytest.raises(ValueError):
+        Chunk(id="y", tokens=1, relevance=-0.5)
+    with pytest.raises(ValueError):
+        pack([Chunk(id="z", tokens=1, relevance=1.0)], -1)

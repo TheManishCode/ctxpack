@@ -28,6 +28,21 @@ token keeps 99%, and the worst seed is still 96%.
 | Module | What it does |
 | --- | --- |
 | `ctxpack.budget` | exact packing when the input is small, greedy by value per token when it is not |
+| `ctxpack.dedup` | collapse near-duplicate passages (Jaccard over five-token shingles) before they are paid for twice |
+
+## Deduplication, and a gain that is not claimed
+
+Retrieval returns the same passage from several places. `ctxpack.dedup` collapses those with Jaccard similarity over
+five-token shingles, keeping the most relevant copy.
+
+Measured over twenty seeds with 40% of passages duplicated, a budget of 1000 tokens, and copies carrying their source's
+relevance: the packed prompt holds 10.85 distinct passages without dedup and 11.35 with it. That is a mean of half a
+passage, and on some seeds dedup *costs* a passage, because removing a copy changes which set the packer finds optimal.
+
+So the tests assert what is guaranteed - the distinct passages available are unchanged, the tokens they cost never rise,
+and the pass is idempotent - and the README states the mean without claiming a win. A first version of this measurement
+gave duplicates their own relevance and showed no change at all; that is also written down in the tests, because it is the
+mistake the next person will make.
 
 ## Design notes
 

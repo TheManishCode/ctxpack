@@ -45,7 +45,7 @@ def deduplicate(chunks: list[Chunk], *, threshold: float = 0.8) -> list[Chunk]:
     """Keep the best copy of each near-duplicate group, preserving the order of the survivors.
 
     ``threshold`` is the Jaccard overlap above which two chunks count as the same passage. It is a parameter because the
-    right value depends on how the text is chunked, and the tests pin the behaviour at both ends of it.
+    right value depends on how the text is chunked. Chunks without text are kept: they give no evidence of a match.
     """
     if not 0.0 < threshold <= 1.0:
         raise ValueError("threshold must be in (0, 1]")
@@ -54,8 +54,9 @@ def deduplicate(chunks: list[Chunk], *, threshold: float = 0.8) -> list[Chunk]:
     kept_shingles: list[set[str]] = []
     for index in ordered:
         current = shingles(chunks[index].text)
-        if any(jaccard(current, existing) >= threshold for existing in kept_shingles):
+        if current and any(jaccard(current, existing) >= threshold for existing in kept_shingles):
             continue
         kept.append(index)
-        kept_shingles.append(current)
+        if current:
+            kept_shingles.append(current)
     return [chunks[index] for index in sorted(kept)]

@@ -116,3 +116,8 @@ def test_copies_of_equal_relevance_and_cost_keep_the_original_tie_break():
     first = _chunk("first", PASSAGE, 0.7, 23)
     later = _chunk("later", PASSAGE, 0.7, 23)
     assert deduplicate([first, later]) == [first]
+
+
+def test_missing_or_whitespace_only_text_is_not_evidence_of_a_duplicate():
+    chunks = [Chunk(id="a", tokens=12, relevance=0.8), _chunk("b", " \n\t", 0.9), _chunk("c", PASSAGE)]
+    assert deduplicate(chunks) == chunks

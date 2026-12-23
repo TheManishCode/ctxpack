@@ -8,7 +8,7 @@ The comparison is Jaccard similarity over token shingles, which is cheap, exact 
 model. Two passages that share most of their five-token runs are the same passage for the purpose of a context window.
 
 The rule for which copy survives matters: the highest-relevance one, because the copy that scored best is the one the
-retrieval step thought answered the question.
+retrieval step thought answered the question. On equal relevance, prefer the lower token cost.
 """
 
 from __future__ import annotations
@@ -49,7 +49,7 @@ def deduplicate(chunks: list[Chunk], *, threshold: float = 0.8) -> list[Chunk]:
     """
     if not 0.0 < threshold <= 1.0:
         raise ValueError("threshold must be in (0, 1]")
-    ordered = sorted(range(len(chunks)), key=lambda index: chunks[index].relevance, reverse=True)
+    ordered = sorted(range(len(chunks)), key=lambda index: (-chunks[index].relevance, chunks[index].tokens))
     kept: list[int] = []
     kept_shingles: list[set[str]] = []
     for index in ordered:

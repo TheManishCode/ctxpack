@@ -33,14 +33,15 @@ token keeps 99%, and the worst seed is still 96%.
 ## Deduplication, and a gain that is not claimed
 
 Retrieval returns the same passage from several places. `ctxpack.dedup` collapses those with Jaccard similarity over
-five-token shingles, keeping the most relevant copy.
+five-token shingles, keeping the most relevant copy. If copies tie on relevance, the cheaper one wins; exact ties
+keep the earlier copy.
 
-Measured over twenty seeds with 40% of passages duplicated, a budget of 1000 tokens, and copies carrying their source's
+Before the cheaper-copy tie break, a measurement over twenty seeds with 40% of passages duplicated, a budget of 1000 tokens, and copies carrying their source's
 relevance: the packed prompt holds 10.85 distinct passages without dedup and 11.35 with it. That is a mean of half a
 passage, and on some seeds dedup *costs* a passage, because removing a copy changes which set the packer finds optimal.
 
-So the tests assert what is guaranteed - the distinct passages available are unchanged, the tokens they cost never rise,
-and the pass is idempotent - and the README states the mean without claiming a win. A first version of this measurement
+On that synthetic fixture, the tests check that every generated source passage still has a representative. Near-match
+relevance is not a guarantee of semantic equivalence, so this measurement does not predict a coverage gain on other data. A first version of this measurement
 gave duplicates their own relevance and showed no change at all; that is also written down in the tests, because it is the
 mistake the next person will make.
 

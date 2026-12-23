@@ -102,3 +102,17 @@ def test_deduplication_is_idempotent():
     chunks = _retrieved(3)
     once = deduplicate(chunks)
     assert [chunk.id for chunk in deduplicate(once)] == [chunk.id for chunk in once]
+
+
+def test_equal_relevance_prefers_the_copy_that_uses_fewer_tokens():
+    other = _chunk("middle", "an example of a completely unrelated paragraph", 0.5, 8)
+    costly = _chunk("costly", PASSAGE, 0.7, 260)
+    cheap = _chunk("cheap", PASSAGE, 0.7, 23)
+    assert deduplicate([costly, other, cheap]) == [other, cheap]
+    assert deduplicate([cheap, other, costly]) == [cheap, other]
+
+
+def test_copies_of_equal_relevance_and_cost_keep_the_original_tie_break():
+    first = _chunk("first", PASSAGE, 0.7, 23)
+    later = _chunk("later", PASSAGE, 0.7, 23)
+    assert deduplicate([first, later]) == [first]

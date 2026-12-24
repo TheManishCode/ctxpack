@@ -34,7 +34,9 @@ token keeps 99%, and the worst seed is still 96%.
 
 Retrieval returns the same passage from several places. `ctxpack.dedup` collapses those with Jaccard similarity over
 five-token shingles, keeping the most relevant copy. If copies tie on relevance, the cheaper one wins; exact ties
-keep the earlier copy. Chunks with missing or whitespace-only text are not compared or dropped.
+keep the earlier copy. Chunks with missing or whitespace-only text are not compared or dropped. Use
+`deduplicate_with_matches(chunks)` when you need to see why a chunk was removed. Each removal records the retained
+chunk it matched and their shingle overlap; the score does not establish that both passages mean the same thing.
 
 Before the cheaper-copy tie break, a measurement over twenty seeds with 40% of passages duplicated, a budget of 1000 tokens, and copies carrying their source's
 relevance: the packed prompt holds 10.85 distinct passages without dedup and 11.35 with it. That is a mean of half a

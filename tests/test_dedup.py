@@ -121,3 +121,20 @@ def test_copies_of_equal_relevance_and_cost_keep_the_original_tie_break():
 def test_missing_or_whitespace_only_text_is_not_evidence_of_a_duplicate():
     chunks = [Chunk(id="a", tokens=12, relevance=0.8), _chunk("b", " \n\t", 0.9), _chunk("c", PASSAGE)]
     assert deduplicate(chunks) == chunks
+
+
+def test_deduplication_can_explain_which_copy_replaced_each_removal():
+    from ctxpack.dedup import deduplicate_with_matches
+
+    expensive = _chunk("earlier", PASSAGE, 0.9, 90)
+    better = _chunk("later", PASSAGE, 0.9, 20)
+    near = _chunk("lower", PASSAGE + " and then it waits", 0.4, 10)
+    unknown = _chunk("unknown", "", 0.7, 30)
+    chunks = [expensive, unknown, near, better]
+    result = deduplicate_with_matches(chunks, threshold=0.8)
+    assert result.kept == (unknown, better)
+    assert [(match.removed, match.kept) for match in result.matches] == [(expensive, better), (near, better)]
+    assert [match.similarity for match in result.matches] == pytest.approx(
+        [1.0, jaccard(shingles(near.text), shingles(better.text))]
+    )
+    assert deduplicate(chunks) == list(result.kept)

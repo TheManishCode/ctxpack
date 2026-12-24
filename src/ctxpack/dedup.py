@@ -14,10 +14,11 @@ retrieval step thought answered the question. On equal relevance, prefer the low
 from __future__ import annotations
 
 from collections.abc import Iterable
+from dataclasses import dataclass
 
 from ctxpack.budget import Chunk
 
-__all__ = ["deduplicate", "jaccard", "shingles"]
+__all__ = ["Deduplication", "Match", "deduplicate", "deduplicate_with_matches", "jaccard", "shingles"]
 
 _SHINGLE = 5
 
@@ -41,22 +42,52 @@ def jaccard(left: Iterable[str], right: Iterable[str]) -> float:
     return len(first & second) / len(union)
 
 
-def deduplicate(chunks: list[Chunk], *, threshold: float = 0.8) -> list[Chunk]:
-    """Keep the best copy of each near-duplicate group, preserving the order of the survivors.
+@dataclass(frozen=True)
+class Match:
+    """A removed chunk, the retained chunk it matched directly, and their shingle overlap."""
 
-    ``threshold`` is the Jaccard overlap above which two chunks count as the same passage. It is a parameter because the
-    right value depends on how the text is chunked. Chunks without text are kept: they give no evidence of a match.
+    removed: Chunk
+    kept: Chunk
+    similarity: float
+
+
+@dataclass(frozen=True)
+class Deduplication:
+    """Survivors and the reasons for removals, both listed in input order."""
+
+    kept: tuple[Chunk, ...]
+    matches: tuple[Match, ...]
+
+
+def deduplicate(chunks: list[Chunk], *, threshold: float = 0.8) -> list[Chunk]:
+    """Return the surviving chunks in input order."""
+    return list(deduplicate_with_matches(chunks, threshold=threshold).kept)
+
+
+def deduplicate_with_matches(chunks: list[Chunk], *, threshold: float = 0.8) -> Deduplication:
+    """Use the first retained copy at or above the threshold to explain each removal.
+
+    Matches record direct shingle overlap, not a claim that the passages mean the same thing.
+    Chunks without text are kept because they give no evidence of a match.
     """
     if not 0.0 < threshold <= 1.0:
         raise ValueError("threshold must be in (0, 1]")
     ordered = sorted(range(len(chunks)), key=lambda index: (-chunks[index].relevance, chunks[index].tokens))
     kept: list[int] = []
-    kept_shingles: list[set[str]] = []
+    kept_shingles: list[tuple[int, set[str]]] = []
+    matches: dict[int, Match] = {}
     for index in ordered:
         current = shingles(chunks[index].text)
-        if current and any(jaccard(current, existing) >= threshold for existing in kept_shingles):
-            continue
-        kept.append(index)
         if current:
-            kept_shingles.append(current)
-    return [chunks[index] for index in sorted(kept)]
+            for previous, existing in kept_shingles:
+                similarity = jaccard(current, existing)
+                if similarity >= threshold:
+                    matches[index] = Match(chunks[index], chunks[previous], similarity)
+                    break
+            if index in matches:
+                continue
+            kept_shingles.append((index, current))
+        kept.append(index)
+    return Deduplication(
+        tuple(chunks[index] for index in sorted(kept)), tuple(matches[index] for index in sorted(matches))
+    )

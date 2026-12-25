@@ -9,6 +9,19 @@ decision - it is a default that costs a third of the available value.
 A context window is a knapsack. Each chunk costs tokens and is worth something; the budget is smaller than the total. This
 repository solves that problem and reports the gap to the exact optimum.
 
+## Use it from a pipeline
+
+```sh
+pip install .
+ctxpack candidates.json --budget 1000 --dedup-threshold 0.8
+```
+
+The input is a JSON array of objects with a unique `id`, positive integer `tokens`, non-negative finite `relevance`,
+and optional `text`. Token counts come from the caller; this command does not tokenize or contact a model. The
+command supports budgets from zero through 262,144 tokens. Omit `--dedup-threshold` to pack the supplied records
+without removing text matches. JSON output lists selected IDs, used tokens, total relevance and any duplicate matches.
+Invalid input returns exit status 2, with a diagnostic on stderr and no partial JSON on stdout.
+
 ## The measurement
 
 Twenty chunks with random sizes and relevance, a budget of 1000 tokens, over thirty seeds, compared against the exact

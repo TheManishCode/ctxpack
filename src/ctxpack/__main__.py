@@ -1,0 +1,85 @@
+"""Pack a JSON inventory of retrieved context into a token budget."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import sys
+from pathlib import Path
+
+from ctxpack.budget import Chunk, pack, value_of
+from ctxpack.dedup import deduplicate_with_matches
+
+_MAX_BUDGET = 262_144
+
+
+def _load_chunks(path: Path) -> list[Chunk]:
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(raw, list):
+        raise ValueError("the input must be a JSON array of context records")
+    chunks: list[Chunk] = []
+    seen: set[str] = set()
+    for index, row in enumerate(raw, start=1):
+        if not isinstance(row, dict):
+            raise ValueError(f"record {index}: expected an object")
+        identifier, tokens, relevance, text = (
+            row.get("id"),
+            row.get("tokens"),
+            row.get("relevance"),
+            row.get("text", ""),
+        )
+        if not isinstance(identifier, str) or not identifier.strip():
+            raise ValueError(f"record {index}: id must be a non-empty string")
+        if identifier in seen:
+            raise ValueError(f"record {index}: duplicate id {identifier!r}")
+        if type(tokens) is not int or tokens < 1:
+            raise ValueError(f"record {index}: tokens must be a positive integer")
+        if isinstance(relevance, bool) or not isinstance(relevance, (float, int)):
+            raise ValueError(f"record {index}: expected a non-negative finite relevance score")
+        if not math.isfinite(relevance) or relevance < 0:
+            raise ValueError(f"record {index}: expected a non-negative finite relevance score")
+        if not isinstance(text, str):
+            raise ValueError(f"record {index}: text must be a string")
+        seen.add(identifier)
+        chunks.append(Chunk(identifier, tokens, float(relevance), text))
+    return chunks
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="ctxpack", description=__doc__)
+    parser.add_argument("source", type=Path, help="JSON array with id, tokens, relevance, and optional text")
+    parser.add_argument("--budget", required=True, type=int, help=f"maximum total tokens (0 to {_MAX_BUDGET})")
+    parser.add_argument("--dedup-threshold", type=float, help="opt in to text deduplication at this overlap threshold")
+    args = parser.parse_args(argv)
+    try:
+        if not 0 <= args.budget <= _MAX_BUDGET:
+            raise ValueError(f"budget must be between 0 and {_MAX_BUDGET}")
+        chunks = _load_chunks(args.source)
+        removals: list[dict[str, str | float]] = []
+        if args.dedup_threshold is not None:
+            dedup = deduplicate_with_matches(chunks, threshold=args.dedup_threshold)
+            chunks = list(dedup.kept)
+            removals = [
+                {"removed": match.removed.id, "kept": match.kept.id, "similarity": match.similarity}
+                for match in dedup.matches
+            ]
+        chosen = pack(chunks, min(args.budget, sum(chunk.tokens for chunk in chunks)))
+        report = json.dumps(
+            {
+                "selected_ids": [chunk.id for chunk in chosen],
+                "used_tokens": sum(chunk.tokens for chunk in chosen),
+                "relevance": value_of(chosen),
+                "removed_duplicates": removals,
+            },
+            allow_nan=False,
+        )
+    except (OSError, ValueError, OverflowError) as error:
+        print(f"ctxpack: {error}", file=sys.stderr)
+        return 2
+    print(report)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

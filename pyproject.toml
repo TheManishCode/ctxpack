@@ -9,6 +9,9 @@ description = "Fill a token budget with the context that earns it, measured agai
 requires-python = ">=3.10"
 dependencies = []
 
+[project.scripts]
+ctxpack = "ctxpack.__main__:main"
+
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.10"]
 

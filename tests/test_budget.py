@@ -4,7 +4,7 @@ import random
 
 import pytest
 
-from ctxpack.budget import Chunk, greedy_pack, optimal_value, pack, value_of
+from ctxpack.budget import Chunk, _exact_pack, greedy_pack, optimal_value, pack, value_of
 
 
 def _chunks(count: int, seed: int) -> list[Chunk]:
@@ -78,3 +78,25 @@ def test_impossible_chunks_are_refused():
         Chunk(id="y", tokens=1, relevance=-0.5)
     with pytest.raises(ValueError):
         pack([Chunk(id="z", tokens=1, relevance=1.0)], -1)
+
+
+def test_a_large_budget_costs_words_not_a_selection_list_per_token():
+    import tracemalloc
+
+    chunks = _chunks(20, seed=11)
+    budget = 60_000
+    tracemalloc.start()
+    chosen = pack(chunks, budget)
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    assert value_of(chosen) == pytest.approx(optimal_value(chunks, budget))
+    assert sum(chunk.tokens for chunk in chosen) <= budget
+    assert peak < 8 * 1024 * 1024  # a list of selections would be one list per token in the budget
+
+
+def test_the_exact_pass_is_capped_at_the_width_of_its_bitmask():
+    chunks = _chunks(33, seed=12)
+    with pytest.raises(ValueError, match="at most 32 chunks"):
+        _exact_pack(chunks, 100)
+    chosen = pack(chunks, 4000, exact_above=40)
+    assert value_of(chosen) == pytest.approx(value_of(greedy_pack(chunks, 4000)))

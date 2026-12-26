@@ -16,6 +16,7 @@ and report how far off it is.
 
 from __future__ import annotations
 
+from array import array
 from dataclasses import dataclass
 
 __all__ = ["Chunk", "greedy_pack", "optimal_value", "pack", "value_of"]
@@ -83,28 +84,40 @@ def optimal_value(chunks: list[Chunk], budget: int) -> float:
     return best[budget]
 
 
+_MAX_EXACT_CHUNKS = 32  # the selection is carried as a bit per chunk, in one 32-bit word per capacity
+
+
 def pack(chunks: list[Chunk], budget: int, *, exact_above: int = 24) -> list[Chunk]:
     """Pack the budget, exactly when that is affordable and greedily when it is not.
 
-    The threshold is the point where the dynamic program's table (budget x chunks) stops being cheaper than the greedy
-    pass. It is a judgement, so it is a parameter and the tests pin the property that matters: never over budget, and
-    never worse than greedy.
+    The threshold is where the dynamic program (budget x chunks operations) stops being cheaper than the greedy pass.
+    It is a judgement, so it is a parameter, and it is capped at the width of the bitmask the exact pass uses.
+    The tests pin the properties that matter: never over budget, and never worse than greedy.
     """
     if budget < 0:
         raise ValueError("budget cannot be negative")
-    if len(chunks) <= exact_above:
+    if len(chunks) <= min(exact_above, _MAX_EXACT_CHUNKS):
         return _exact_pack(chunks, budget)
     return greedy_pack(chunks, budget)
 
 
 def _exact_pack(chunks: list[Chunk], budget: int) -> list[Chunk]:
-    """The dynamic program, keeping the selection rather than just its value."""
-    best: list[float] = [0.0] * (budget + 1)
-    taken: list[list[int]] = [[] for _ in range(budget + 1)]
+    """The dynamic program, carrying the selection as a bitmask per capacity.
+
+    A table of one selection list per capacity would cost a Python list for every token in the budget, which is tens of
+    megabytes for a large window. One word per capacity says the same thing: 32 chunks at most, four bytes per capacity,
+    and no reconstruction step to get wrong.
+    """
+    if len(chunks) > _MAX_EXACT_CHUNKS:
+        raise ValueError(f"exact packing takes at most {_MAX_EXACT_CHUNKS} chunks")
+    best = array("d", [0.0]) * (budget + 1)
+    taken = array("I", [0]) * (budget + 1)
     for index, chunk in enumerate(chunks):
+        bit = 1 << index
         for capacity in range(budget, chunk.tokens - 1, -1):
             candidate = best[capacity - chunk.tokens] + chunk.relevance
             if candidate > best[capacity]:
                 best[capacity] = candidate
-                taken[capacity] = taken[capacity - chunk.tokens] + [index]
-    return [chunks[index] for index in taken[budget]]
+                taken[capacity] = taken[capacity - chunk.tokens] | bit
+    mask = taken[budget]
+    return [chunk for index, chunk in enumerate(chunks) if mask >> index & 1]

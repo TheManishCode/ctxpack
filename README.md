@@ -36,6 +36,18 @@ optimum computed by dynamic programming:
 Taking chunks in retrieval order keeps 63% of the achievable value on average and 32% at worst. Packing by value per
 token keeps 99%, and the worst seed is still 96%.
 
+Up to 24 chunks the packer solves the knapsack exactly instead of approximating it. That pass carries its selection as
+one 32-bit word per capacity rather than one list per capacity, which is the difference between a few megabytes and
+tens on a large budget. Measured with `tracemalloc` on 24 chunks and a 200,000-token budget:
+
+| selection carried as | peak traced memory | wall clock |
+| --- | --- | --- |
+| a list per capacity | 39.3 MiB | 2.33 s |
+| one bitmask word per capacity | 2.3 MiB | 2.28 s |
+
+Both choose the same 22 chunks for the same 11.406 total relevance. The clock is unchanged because the work is the
+same; the peak is what the change is for.
+
 ## What is here
 
 | Module | What it does |

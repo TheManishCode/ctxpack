@@ -4,7 +4,7 @@ import random
 
 import pytest
 
-from ctxpack.budget import Chunk, _exact_pack, greedy_pack, optimal_value, pack, value_of
+from ctxpack.budget import Chunk, _exact_pack, greedy_pack, improve_pack, optimal_value, pack, value_of
 
 
 def _chunks(count: int, seed: int) -> list[Chunk]:
@@ -100,3 +100,31 @@ def test_the_exact_pass_is_capped_at_the_width_of_its_bitmask():
         _exact_pack(chunks, 100)
     chosen = pack(chunks, 4000, exact_above=40)
     assert value_of(chosen) == pytest.approx(value_of(greedy_pack(chunks, 4000)))
+
+
+def test_a_swap_recovers_what_greedy_committed_to():
+    # Greedy takes the densest chunk first, and that leaves a remainder too small for the two that would have fitted.
+    chunks = [
+        Chunk(id="big", tokens=6, relevance=1.0),
+        Chunk(id="b", tokens=5, relevance=0.8),
+        Chunk(id="c", tokens=5, relevance=0.8),
+    ]
+    assert value_of(greedy_pack(chunks, 10)) == pytest.approx(1.0)
+    repaired = improve_pack(chunks, 10)
+    assert value_of(repaired) == pytest.approx(1.6)
+    assert sum(chunk.tokens for chunk in repaired) <= 10
+
+
+def test_the_repaired_pack_is_never_worse_than_greedy_and_never_over_budget():
+    for seed in range(20):
+        chunks = _chunks(30, seed=seed)
+        for budget in (50, 500, 2000):
+            repaired = improve_pack(chunks, budget)
+            assert sum(chunk.tokens for chunk in repaired) <= budget
+            assert value_of(repaired) >= value_of(greedy_pack(chunks, budget)) - 1e-12
+
+
+def test_above_the_exact_cap_the_packer_returns_the_repaired_selection():
+    chunks = _chunks(30, seed=21)
+    assert value_of(pack(chunks, 900)) >= value_of(greedy_pack(chunks, 900)) - 1e-12
+    assert sum(chunk.tokens for chunk in pack(chunks, 900)) <= 900

@@ -19,7 +19,7 @@ from __future__ import annotations
 from array import array
 from dataclasses import dataclass
 
-__all__ = ["Chunk", "greedy_pack", "optimal_value", "pack", "value_of"]
+__all__ = ["Chunk", "greedy_pack", "improve_pack", "optimal_value", "pack", "value_of"]
 
 
 @dataclass(frozen=True)
@@ -67,6 +67,63 @@ def greedy_pack(chunks: list[Chunk], budget: int, *, by_density: bool = True) ->
     return chosen
 
 
+def improve_pack(chunks: list[Chunk], budget: int) -> list[Chunk]:
+    """Greedy first, then two repairs: take anything that still fits, and swap one chunk for a better pair.
+
+    Greedy commits to its first choices and never revisits them, so one chunk that fills most of the budget can leave a
+    remainder too small for anything else while two smaller chunks would have fitted. The repair looks one step ahead:
+    a swap is taken when the chunk coming in, plus the best chunk that then fits, is worth more than the one going out.
+    Taking a chunk that already fits always is. So the result is never worse than the greedy pass, and the tests check
+    that on random inputs. The swap search looks at the largest selections and the most valuable spare chunks rather
+    than every pair, which keeps it linear-ish in practice; this is a repair, not a second solver.
+    """
+    if budget < 0:
+        raise ValueError("budget cannot be negative")
+    kept = {id(chunk) for chunk in greedy_pack(chunks, budget)}
+    chosen = {index: chunk for index, chunk in enumerate(chunks) if id(chunk) in kept}
+    spare = [index for index, chunk in enumerate(chunks) if id(chunk) not in kept]
+    used = sum(chunk.tokens for chunk in chosen.values())
+    for _ in range(len(chunks) + 1):
+        fits = [index for index in spare if chunks[index].tokens <= budget - used]
+        if fits:
+            best = max(
+                fits, key=lambda index: (chunks[index].relevance / chunks[index].tokens, chunks[index].relevance)
+            )
+            chosen[best] = chunks[best]
+            spare.remove(best)
+            used += chunks[best].tokens
+            continue
+        leaving_pool = sorted(chosen, key=lambda index: chunks[index].tokens, reverse=True)[:32]
+        entering_pool = sorted(spare, key=lambda index: chunks[index].relevance, reverse=True)[:32]
+        swap = None
+        for leaving in leaving_pool:
+            room = budget - used + chunks[leaving].tokens
+            for entering in entering_pool:
+                if chunks[entering].tokens > room:
+                    continue
+                room_after = room - chunks[entering].tokens
+                follow = max(
+                    (
+                        chunks[index].relevance
+                        for index in spare
+                        if index != entering and chunks[index].tokens <= room_after
+                    ),
+                    default=0.0,
+                )
+                gain = chunks[entering].relevance - chunks[leaving].relevance + follow
+                if gain > 1e-12 and (swap is None or gain > swap[0]):
+                    swap = (gain, leaving, entering)
+        if swap is None:
+            break
+        _, leaving, entering = swap
+        used += chunks[entering].tokens - chunks[leaving].tokens
+        del chosen[leaving]
+        chosen[entering] = chunks[entering]
+        spare.remove(entering)
+        spare.append(leaving)
+    return [chosen[index] for index in sorted(chosen)]
+
+
 def optimal_value(chunks: list[Chunk], budget: int) -> float:
     """The best total relevance any selection can reach. Exact, and exponential in the number of chunks.
 
@@ -90,7 +147,8 @@ _MAX_EXACT_CHUNKS = 32  # the selection is carried as a bit per chunk, in one 32
 def pack(chunks: list[Chunk], budget: int, *, exact_above: int = 24) -> list[Chunk]:
     """Pack the budget, exactly when that is affordable and greedily when it is not.
 
-    The threshold is where the dynamic program (budget x chunks operations) stops being cheaper than the greedy pass.
+    The threshold is where the dynamic program (budget x chunks operations) stops being cheaper than the greedy pass,
+    which is then repaired by a few swaps.
     It is a judgement, so it is a parameter, and it is capped at the width of the bitmask the exact pass uses.
     The tests pin the properties that matter: never over budget, and never worse than greedy.
     """
@@ -98,7 +156,7 @@ def pack(chunks: list[Chunk], budget: int, *, exact_above: int = 24) -> list[Chu
         raise ValueError("budget cannot be negative")
     if len(chunks) <= min(exact_above, _MAX_EXACT_CHUNKS):
         return _exact_pack(chunks, budget)
-    return greedy_pack(chunks, budget)
+    return improve_pack(chunks, budget)
 
 
 def _exact_pack(chunks: list[Chunk], budget: int) -> list[Chunk]:

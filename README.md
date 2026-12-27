@@ -36,6 +36,20 @@ optimum computed by dynamic programming:
 Taking chunks in retrieval order keeps 63% of the achievable value on average and 32% at worst. Packing by value per
 token keeps 99%, and the worst seed is still 96%.
 
+Above 24 chunks the greedy pass is repaired before it is returned: anything that still fits is taken, and a chunk is
+swapped for one that, together with the best chunk that then fits, is worth more inside the same budget. The repair
+never lowers the total, because a swap is only taken when it raises relevance. On the same shape as the table above (20 chunks, budget
+1000, 30 seeds, measured together so the two columns are comparable):
+
+| strategy | mean share of optimal value | worst case |
+| --- | --- | --- |
+| value per token, then fill | 0.9928 | 0.9582 |
+| value per token, then fill, then swaps | 0.9950 | 0.9681 |
+
+The repair buys about a tenth of a percentage point on average and one point at worst on this fixture. It is a cheap
+local search, not a second solver: a chunk that needs two swaps to become useful is still missed, and the exact pass
+below 24 chunks is what closes the gap completely.
+
 Up to 24 chunks the packer solves the knapsack exactly instead of approximating it. That pass carries its selection as
 one 32-bit word per capacity rather than one list per capacity, which is the difference between a few megabytes and
 tens on a large budget. Measured with `tracemalloc` on 24 chunks and a 200,000-token budget:

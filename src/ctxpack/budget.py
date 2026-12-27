@@ -68,7 +68,8 @@ def greedy_pack(chunks: list[Chunk], budget: int, *, by_density: bool = True) ->
 
 
 def improve_pack(chunks: list[Chunk], budget: int) -> list[Chunk]:
-    """Greedy first, then two repairs: take anything that still fits, and swap one chunk for a better pair.
+    """Greedy first, then repairs: take anything that still fits, swap one chunk for a better pair, or buy one valuable
+    chunk by giving up two cheaper ones.
 
     Greedy commits to its first choices and never revisits them, so one chunk that fills most of the budget can leave a
     remainder too small for anything else while two smaller chunks would have fitted. The repair looks one step ahead:
@@ -114,7 +115,33 @@ def improve_pack(chunks: list[Chunk], budget: int) -> list[Chunk]:
                 if gain > 1e-12 and (swap is None or gain > swap[0]):
                     swap = (gain, leaving, entering)
         if swap is None:
-            break
+            # Nothing improves one-for-one, so try buying one valuable chunk by giving up two cheaper ones. The fill
+            # step at the top of the next pass then spends whatever room is left.
+            pair = None
+            for entering in entering_pool:
+                need = used + chunks[entering].tokens - budget
+                if need <= 0:
+                    continue
+                cheapest = sorted(chosen, key=lambda index: chunks[index].relevance)[:16]
+                for first in range(len(cheapest)):
+                    for second in range(first + 1, len(cheapest)):
+                        a, b = cheapest[first], cheapest[second]
+                        if chunks[a].tokens + chunks[b].tokens < need:
+                            continue
+                        gain = chunks[entering].relevance - chunks[a].relevance - chunks[b].relevance
+                        if gain > 1e-12 and (pair is None or gain > pair[0]):
+                            pair = (gain, a, b, entering)
+            if pair is None:
+                break
+            _, a, b, entering = pair
+            used += chunks[entering].tokens - chunks[a].tokens - chunks[b].tokens
+            del chosen[a]
+            del chosen[b]
+            chosen[entering] = chunks[entering]
+            spare.remove(entering)
+            spare.append(a)
+            spare.append(b)
+            continue
         _, leaving, entering = swap
         used += chunks[entering].tokens - chunks[leaving].tokens
         del chosen[leaving]

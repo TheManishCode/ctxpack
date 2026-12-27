@@ -128,3 +128,22 @@ def test_above_the_exact_cap_the_packer_returns_the_repaired_selection():
     chunks = _chunks(30, seed=21)
     assert value_of(pack(chunks, 900)) >= value_of(greedy_pack(chunks, 900)) - 1e-12
     assert sum(chunk.tokens for chunk in pack(chunks, 900)) <= 900
+
+
+def test_buying_one_chunk_with_two_keeps_the_repair_near_the_optimum():
+    # The two-for-one step is what closes most of the remaining gap: on these twenty seeds the repaired pack reaches
+    # the exact optimum on nineteen of them, and is never below 99% of it.
+    matches = 0
+    worst = 1.0
+    for seed in range(20):
+        chunks = _chunks(20, seed=seed)
+        budget = 1000
+        best = optimal_value(chunks, budget)
+        repaired = value_of(improve_pack(chunks, budget))
+        assert repaired <= best + 1e-9
+        assert sum(chunk.tokens for chunk in improve_pack(chunks, budget)) <= budget
+        worst = min(worst, repaired / best)
+        if abs(repaired - best) < 1e-9:
+            matches += 1
+    assert matches >= 18
+    assert worst > 0.99

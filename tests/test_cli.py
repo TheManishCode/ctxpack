@@ -119,3 +119,23 @@ def test_text_format_with_nothing_selected_writes_no_prompt_at_all(tmp_path, cap
     )
     assert main([str(source), "--budget", "10", "--format", "text"]) == 0
     assert capsys.readouterr().out == ""
+
+
+def test_a_relevance_floor_keeps_a_cheap_irrelevant_chunk_out_of_the_prompt(tmp_path, capsys):
+    """Filling the budget is not the goal; a chunk below the floor is noise however little it costs."""
+    import json
+
+    source = tmp_path / "candidates.json"
+    source.write_text(
+        json.dumps(
+            [
+                {"id": "good", "tokens": 40, "relevance": 0.9, "text": "the useful passage"},
+                {"id": "noise", "tokens": 5, "relevance": 0.05, "text": "barely related"},
+            ]
+        ),
+        encoding="utf-8",
+    )
+    assert main([str(source), "--budget", "100", "--min-relevance", "0.5"]) == 0
+    assert json.loads(capsys.readouterr().out)["selected_ids"] == ["good"]
+    assert main([str(source), "--budget", "100", "--min-relevance", "2"]) == 2
+    assert "min-relevance" in capsys.readouterr().err

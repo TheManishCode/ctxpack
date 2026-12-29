@@ -137,5 +137,8 @@ def test_a_relevance_floor_keeps_a_cheap_irrelevant_chunk_out_of_the_prompt(tmp_
     )
     assert main([str(source), "--budget", "100", "--min-relevance", "0.5"]) == 0
     assert json.loads(capsys.readouterr().out)["selected_ids"] == ["good"]
-    assert main([str(source), "--budget", "100", "--min-relevance", "2"]) == 2
+    # a floor nothing reaches selects nothing rather than failing, because relevance is the caller's own scale
+    assert main([str(source), "--budget", "100", "--min-relevance", "2"]) == 0
+    assert json.loads(capsys.readouterr().out)["selected_ids"] == []
+    assert main([str(source), "--budget", "100", "--min-relevance", "-1"]) == 2
     assert "min-relevance" in capsys.readouterr().err

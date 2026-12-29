@@ -107,3 +107,13 @@ def test_explain_cannot_be_combined_with_text_format(tmp_path, capsys):
     )
     assert main([str(source), "--budget", "25", "--format", "text", "--explain"]) == 2
     assert "--explain" in capsys.readouterr().err
+
+
+def test_text_format_with_nothing_selected_writes_no_prompt_at_all(tmp_path, capsys):
+    """A redirect to a file must give an empty file, not a file holding one blank line."""
+    import json
+
+    source = tmp_path / "candidates.json"
+    source.write_text(json.dumps([{"id": "big", "tokens": 50, "relevance": 1.0, "text": "a passage"}]), encoding="utf-8")
+    assert main([str(source), "--budget", "10", "--format", "text"]) == 0
+    assert capsys.readouterr().out == ""

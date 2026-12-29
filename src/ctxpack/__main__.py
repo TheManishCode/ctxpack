@@ -52,10 +52,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--budget", required=True, type=int, help=f"maximum total tokens (0 to {_MAX_BUDGET})")
     parser.add_argument("--dedup-threshold", type=float, help="opt in to text deduplication at this overlap threshold")
     parser.add_argument("--explain", action="store_true", help="include why each unselected chunk was left out")
+    parser.add_argument(
+        "--format",
+        choices=("json", "text"),
+        default="json",
+        help="write the report as JSON, or write the selected chunks' text as the prompt it describes",
+    )
     args = parser.parse_args(argv)
     try:
         if not 0 <= args.budget <= _MAX_BUDGET:
             raise ValueError(f"budget must be between 0 and {_MAX_BUDGET}")
+        if args.explain and args.format != "json":
+            raise ValueError("--explain writes the report as JSON, so it cannot be combined with --format text")
         chunks = _load_chunks(args.source)
         removals: list[dict[str, str | float]] = []
         if args.dedup_threshold is not None:
@@ -82,7 +90,18 @@ def main(argv: list[str] | None = None) -> int:
                 }
                 for rejection in rejected
             ]
-        report = json.dumps(document, allow_nan=False)
+        if args.format == "text":
+            order = {chunk.id: position for position, chunk in enumerate(chunks)}
+            empty = [chunk.id for chunk in chosen if not chunk.text.strip()]
+            if empty:
+                raise ValueError(
+                    "these selected chunks carry no text, so the prompt would silently lose them: "
+                    + ", ".join(sorted(empty))
+                )
+            # The caller's own order, not the packer's: a prompt reads as a sequence, and the sequence is theirs.
+            report = "\n\n".join(chunk.text for chunk in sorted(chosen, key=lambda chunk: order[chunk.id]))
+        else:
+            report = json.dumps(document, allow_nan=False)
     except (OSError, ValueError, OverflowError) as error:
         print(f"ctxpack: {error}", file=sys.stderr)
         return 2

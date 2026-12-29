@@ -59,3 +59,51 @@ def test_explain_adds_the_reason_each_chunk_was_left_out(tmp_path, capsys):
     assert explained["selected_ids"] == plain["selected_ids"] == ["kept"]
     reasons = {row["id"]: row["reason"] for row in explained["rejected"]}
     assert reasons == {"huge": "costs more than the whole budget", "left": "no room left"}
+
+
+def test_text_format_writes_the_selected_chunks_as_the_prompt_they_describe(tmp_path, capsys):
+    import json
+
+    source = tmp_path / "candidates.json"
+    source.write_text(
+        json.dumps(
+            [
+                {"id": "second", "tokens": 10, "relevance": 0.9, "text": "the second passage"},
+                {"id": "first", "tokens": 10, "relevance": 0.2, "text": "the first passage"},
+                {"id": "left", "tokens": 500, "relevance": 9.0, "text": "the expensive one"},
+            ]
+        ),
+        encoding="utf-8",
+    )
+    assert main([str(source), "--budget", "25", "--format", "text"]) == 0
+    assert capsys.readouterr().out == "the second passage\n\nthe first passage\n"
+
+
+def test_text_format_refuses_when_a_selected_chunk_has_no_text(tmp_path, capsys):
+    import json
+
+    source = tmp_path / "candidates.json"
+    source.write_text(
+        json.dumps(
+            [
+                {"id": "silent", "tokens": 10, "relevance": 1.0},
+                {"id": "loud", "tokens": 10, "relevance": 0.5, "text": "a passage"},
+            ]
+        ),
+        encoding="utf-8",
+    )
+    assert main([str(source), "--budget", "25", "--format", "text"]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "silent" in captured.err
+
+
+def test_explain_cannot_be_combined_with_text_format(tmp_path, capsys):
+    import json
+
+    source = tmp_path / "candidates.json"
+    source.write_text(
+        json.dumps([{"id": "one", "tokens": 10, "relevance": 1.0, "text": "a passage"}]), encoding="utf-8"
+    )
+    assert main([str(source), "--budget", "25", "--format", "text", "--explain"]) == 2
+    assert "--explain" in capsys.readouterr().err

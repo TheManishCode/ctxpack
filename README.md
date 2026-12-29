@@ -22,6 +22,12 @@ command supports budgets from zero through 262,144 tokens. Omit `--dedup-thresho
 without removing text matches. JSON output lists selected IDs, used tokens, total relevance and any duplicate matches.
 Invalid input returns exit status 2, with a diagnostic on stderr and no partial JSON on stdout.
 
+`--format text` writes the prompt instead of the report: the text of every selected chunk, in the order the input
+supplied them, separated by a blank line, ready to be piped into a prompt. The packer's own order is a ranking, and a
+prompt is a sequence, so the sequence stays the caller's. A selected chunk with no text is an error rather than a silent
+gap, because a prompt assembled from missing passages reads as complete and is not. `--explain` describes the report, so
+it cannot be combined with this format.
+
 `--explain` adds a `rejected` array to the JSON: every chunk that was not selected, with its token count, relevance and
 one of the two reasons the packer applies, `costs more than the whole budget` or `no room left`. Without the flag the
 document is exactly what it was before.

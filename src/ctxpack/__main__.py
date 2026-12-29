@@ -51,6 +51,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("source", type=Path, help="JSON array with id, tokens, relevance, and optional text")
     parser.add_argument("--budget", required=True, type=int, help=f"maximum total tokens (0 to {_MAX_BUDGET})")
     parser.add_argument("--dedup-threshold", type=float, help="opt in to text deduplication at this overlap threshold")
+    parser.add_argument(
+        "--min-relevance",
+        type=float,
+        default=None,
+        help="ignore chunks scoring below this relevance, however little they cost",
+    )
     parser.add_argument("--explain", action="store_true", help="include why each unselected chunk was left out")
     parser.add_argument(
         "--format",
@@ -64,7 +70,13 @@ def main(argv: list[str] | None = None) -> int:
             raise ValueError(f"budget must be between 0 and {_MAX_BUDGET}")
         if args.explain and args.format != "json":
             raise ValueError("--explain writes the report as JSON, so it cannot be combined with --format text")
+        if args.min_relevance is not None and not 0 <= args.min_relevance < math.inf:
+            raise ValueError("min-relevance must be a non-negative finite score")
         chunks = _load_chunks(args.source)
+        if args.min_relevance is not None:
+            # A chunk below the floor is noise however cheap it is: the packer fills the budget, and filling it with
+            # something barely related is worse than leaving the room empty.
+            chunks = [chunk for chunk in chunks if chunk.relevance >= args.min_relevance]
         removals: list[dict[str, str | float]] = []
         if args.dedup_threshold is not None:
             dedup = deduplicate_with_matches(chunks, threshold=args.dedup_threshold)

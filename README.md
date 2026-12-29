@@ -22,6 +22,11 @@ command supports budgets from zero through 262,144 tokens. Omit `--dedup-thresho
 without removing text matches. JSON output lists selected IDs, used tokens, total relevance and any duplicate matches.
 Invalid input returns exit status 2, with a diagnostic on stderr and no partial JSON on stdout.
 
+`--min-relevance F` drops every chunk scoring below F before packing, however little it costs. Filling the budget is
+not the goal: a chunk that is barely related is noise at any price, and an empty prompt is a better answer than one
+assembled from it. A floor nothing reaches selects nothing rather than failing, because relevance is the caller's own
+scale; a negative floor is refused.
+
 `--format text` writes the prompt instead of the report: the text of every selected chunk, in the order the input
 supplied them, separated by a blank line, ready to be piped into a prompt. The packer's own order is a ranking, and a
 prompt is a sequence, so the sequence stays the caller's. A selected chunk with no text is an error rather than a silent

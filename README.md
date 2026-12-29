@@ -22,6 +22,10 @@ command supports budgets from zero through 262,144 tokens. Omit `--dedup-thresho
 without removing text matches. JSON output lists selected IDs, used tokens, total relevance and any duplicate matches.
 Invalid input returns exit status 2, with a diagnostic on stderr and no partial JSON on stdout.
 
+`--explain` adds a `rejected` array to the JSON: every chunk that was not selected, with its token count, relevance and
+one of the two reasons the packer applies, `costs more than the whole budget` or `no room left`. Without the flag the
+document is exactly what it was before.
+
 ## The measurement
 
 Twenty chunks with random sizes and relevance, a budget of 1000 tokens, over thirty seeds, compared against the exact

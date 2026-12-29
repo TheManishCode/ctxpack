@@ -4,7 +4,7 @@ import random
 
 import pytest
 
-from ctxpack.budget import Chunk, _exact_pack, greedy_pack, improve_pack, optimal_value, pack, value_of
+from ctxpack.budget import Chunk, _exact_pack, greedy_pack, improve_pack, optimal_value, pack, pack_report, value_of
 
 
 def _chunks(count: int, seed: int) -> list[Chunk]:
@@ -147,3 +147,25 @@ def test_buying_one_chunk_with_two_keeps_the_repair_near_the_optimum():
             matches += 1
     assert matches >= 18
     assert worst > 0.99
+
+
+def test_the_report_says_why_each_chunk_was_left_out():
+    chunks = [
+        Chunk(id="huge", tokens=500, relevance=5.0),
+        Chunk(id="fits", tokens=100, relevance=0.5),
+        Chunk(id="left", tokens=100, relevance=0.4),
+    ]
+    chosen, rejected = pack_report(chunks, 150)
+    assert [chunk.id for chunk in chosen] == ["fits"]
+    reasons = {rejection.chunk.id: rejection.reason for rejection in rejected}
+    assert reasons == {"huge": "costs more than the whole budget", "left": "no room left"}
+
+
+def test_the_report_selects_exactly_what_the_packer_selects():
+    chunks = _chunks(30, seed=5)
+    chosen, rejected = pack_report(chunks, 900)
+    assert [chunk.id for chunk in chosen] == [chunk.id for chunk in pack(chunks, 900)]
+    assert {chunk.id for chunk in chosen} | {rejection.chunk.id for rejection in rejected} == {
+        chunk.id for chunk in chunks
+    }
+    assert not ({chunk.id for chunk in chosen} & {rejection.chunk.id for rejection in rejected})

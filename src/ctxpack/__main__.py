@@ -8,7 +8,7 @@ import math
 import sys
 from pathlib import Path
 
-from ctxpack.budget import Chunk, pack, value_of
+from ctxpack.budget import Chunk, pack_report, value_of
 from ctxpack.dedup import deduplicate_with_matches
 
 _MAX_BUDGET = 262_144
@@ -51,6 +51,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("source", type=Path, help="JSON array with id, tokens, relevance, and optional text")
     parser.add_argument("--budget", required=True, type=int, help=f"maximum total tokens (0 to {_MAX_BUDGET})")
     parser.add_argument("--dedup-threshold", type=float, help="opt in to text deduplication at this overlap threshold")
+    parser.add_argument("--explain", action="store_true", help="include why each unselected chunk was left out")
     args = parser.parse_args(argv)
     try:
         if not 0 <= args.budget <= _MAX_BUDGET:
@@ -64,16 +65,24 @@ def main(argv: list[str] | None = None) -> int:
                 {"removed": match.removed.id, "kept": match.kept.id, "similarity": match.similarity}
                 for match in dedup.matches
             ]
-        chosen = pack(chunks, min(args.budget, sum(chunk.tokens for chunk in chunks)))
-        report = json.dumps(
-            {
-                "selected_ids": [chunk.id for chunk in chosen],
-                "used_tokens": sum(chunk.tokens for chunk in chosen),
-                "relevance": value_of(chosen),
-                "removed_duplicates": removals,
-            },
-            allow_nan=False,
-        )
+        chosen, rejected = pack_report(chunks, min(args.budget, sum(chunk.tokens for chunk in chunks)))
+        document: dict[str, object] = {
+            "selected_ids": [chunk.id for chunk in chosen],
+            "used_tokens": sum(chunk.tokens for chunk in chosen),
+            "relevance": value_of(chosen),
+            "removed_duplicates": removals,
+        }
+        if args.explain:
+            document["rejected"] = [
+                {
+                    "id": rejection.chunk.id,
+                    "tokens": rejection.chunk.tokens,
+                    "relevance": rejection.chunk.relevance,
+                    "reason": rejection.reason,
+                }
+                for rejection in rejected
+            ]
+        report = json.dumps(document, allow_nan=False)
     except (OSError, ValueError, OverflowError) as error:
         print(f"ctxpack: {error}", file=sys.stderr)
         return 2

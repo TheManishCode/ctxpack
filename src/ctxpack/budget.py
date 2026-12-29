@@ -19,7 +19,7 @@ from __future__ import annotations
 from array import array
 from dataclasses import dataclass
 
-__all__ = ["Chunk", "greedy_pack", "improve_pack", "optimal_value", "pack", "value_of"]
+__all__ = ["Chunk", "Rejection", "greedy_pack", "improve_pack", "optimal_value", "pack", "pack_report", "value_of"]
 
 
 @dataclass(frozen=True)
@@ -206,3 +206,28 @@ def _exact_pack(chunks: list[Chunk], budget: int) -> list[Chunk]:
                 taken[capacity] = taken[capacity - chunk.tokens] | bit
     mask = taken[budget]
     return [chunk for index, chunk in enumerate(chunks) if mask >> index & 1]
+
+
+@dataclass(frozen=True)
+class Rejection:
+    """A chunk that did not make the selection, and the reason a person would give for it."""
+
+    chunk: Chunk
+    reason: str
+
+
+def pack_report(chunks: list[Chunk], budget: int, *, exact_above: int = 24) -> tuple[list[Chunk], list[Rejection]]:
+    """The selection and, for every chunk left out, why: it cannot fit at all, or the budget was spent elsewhere.
+
+    "Why was my best passage dropped" is the question a packing step gets asked, and the selection alone cannot answer
+    it. The reasons are the two the packer actually applies: a chunk that costs more than the whole budget can never be
+    taken, and everything else was left out because the budget was spent on other chunks.
+    """
+    chosen = pack(chunks, budget, exact_above=exact_above)
+    kept = {id(chunk) for chunk in chosen}
+    rejected = [
+        Rejection(chunk, "costs more than the whole budget" if chunk.tokens > budget else "no room left")
+        for chunk in chunks
+        if id(chunk) not in kept
+    ]
+    return chosen, rejected

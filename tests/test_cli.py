@@ -35,3 +35,27 @@ def test_cli_rejects_invalid_numbers_and_ambiguous_ids_without_partial_json(tmp_
         result = capsys.readouterr()
         assert result.out == ""
         assert message in result.err
+
+
+def test_explain_adds_the_reason_each_chunk_was_left_out(tmp_path, capsys):
+    import json
+
+    source = tmp_path / "candidates.json"
+    source.write_text(
+        json.dumps(
+            [
+                {"id": "huge", "tokens": 5000, "relevance": 9.0},
+                {"id": "kept", "tokens": 100, "relevance": 0.5},
+                {"id": "left", "tokens": 100, "relevance": 0.4},
+            ]
+        ),
+        encoding="utf-8",
+    )
+    assert main([str(source), "--budget", "150"]) == 0
+    plain = json.loads(capsys.readouterr().out)
+    assert "rejected" not in plain
+    assert main([str(source), "--budget", "150", "--explain"]) == 0
+    explained = json.loads(capsys.readouterr().out)
+    assert explained["selected_ids"] == plain["selected_ids"] == ["kept"]
+    reasons = {row["id"]: row["reason"] for row in explained["rejected"]}
+    assert reasons == {"huge": "costs more than the whole budget", "left": "no room left"}

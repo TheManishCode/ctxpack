@@ -105,7 +105,8 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, ValueError, OverflowError) as error:
         print(f"ctxpack: {error}", file=sys.stderr)
         return 2
-    print(report)
+    if report:
+        print(report)  # a prompt with nothing in it is no output, so a redirect to a file gives an empty file
     return 0
 
 

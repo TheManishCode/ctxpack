@@ -114,6 +114,8 @@ def test_text_format_with_nothing_selected_writes_no_prompt_at_all(tmp_path, cap
     import json
 
     source = tmp_path / "candidates.json"
-    source.write_text(json.dumps([{"id": "big", "tokens": 50, "relevance": 1.0, "text": "a passage"}]), encoding="utf-8")
+    source.write_text(
+        json.dumps([{"id": "big", "tokens": 50, "relevance": 1.0, "text": "a passage"}]), encoding="utf-8"
+    )
     assert main([str(source), "--budget", "10", "--format", "text"]) == 0
     assert capsys.readouterr().out == ""

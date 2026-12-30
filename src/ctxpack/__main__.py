@@ -52,6 +52,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--budget", required=True, type=int, help=f"maximum total tokens (0 to {_MAX_BUDGET})")
     parser.add_argument("--dedup-threshold", type=float, help="opt in to text deduplication at this overlap threshold")
     parser.add_argument(
+        "--reserve",
+        type=int,
+        default=0,
+        help="tokens to leave free for the answer, taken out of the budget",
+    )
+    parser.add_argument(
         "--min-relevance",
         type=float,
         default=None,
@@ -68,6 +74,11 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if not 0 <= args.budget <= _MAX_BUDGET:
             raise ValueError(f"budget must be between 0 and {_MAX_BUDGET}")
+        if args.reserve < 0:
+            raise ValueError("reserve cannot be negative")
+        if args.reserve >= args.budget and args.budget > 0:
+            raise ValueError(f"reserve ({args.reserve}) must be smaller than the budget ({args.budget})")
+        spendable = args.budget - args.reserve
         if args.explain and args.format != "json":
             raise ValueError("--explain writes the report as JSON, so it cannot be combined with --format text")
         if args.min_relevance is not None and not 0 <= args.min_relevance < math.inf:
@@ -87,7 +98,7 @@ def main(argv: list[str] | None = None) -> int:
                 {"removed": match.removed.id, "kept": match.kept.id, "similarity": match.similarity}
                 for match in dedup.matches
             ]
-        chosen, rejected = pack_report(chunks, min(args.budget, sum(chunk.tokens for chunk in chunks)))
+        chosen, rejected = pack_report(chunks, min(spendable, sum(chunk.tokens for chunk in chunks)))
         document: dict[str, object] = {
             "selected_ids": [chunk.id for chunk in chosen],
             "used_tokens": sum(chunk.tokens for chunk in chosen),

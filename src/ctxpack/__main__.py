@@ -84,6 +84,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.min_relevance is not None and not 0 <= args.min_relevance < math.inf:
             raise ValueError("min-relevance must be a non-negative finite score")
         chunks = _load_chunks(args.source)
+        position = {chunk.id: index for index, chunk in enumerate(chunks)}
         floored: list[Chunk] = []
         if args.min_relevance is not None:
             # A chunk below the floor is noise however cheap it is: the packer fills the budget, and filling it with
@@ -112,7 +113,7 @@ def main(argv: list[str] | None = None) -> int:
             "removed_duplicates": removals,
         }
         if args.explain:
-            document["rejected"] = (
+            rejected_rows: list[dict[str, object]] = (
                 [
                     {
                         "id": rejection.chunk.id,
@@ -141,8 +142,10 @@ def main(argv: list[str] | None = None) -> int:
                     for chunk, reason in duplicates
                 ]
             )
+            # the input's own order: the report is read next to the file it describes
+            document["rejected"] = sorted(rejected_rows, key=lambda row: position[str(row["id"])])
         if args.format == "text":
-            order = {chunk.id: position for position, chunk in enumerate(chunks)}
+            order = position
             empty = [chunk.id for chunk in chosen if not chunk.text.strip()]
             if empty:
                 raise ValueError(

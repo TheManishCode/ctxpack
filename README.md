@@ -43,7 +43,8 @@ it cannot be combined with this format.
 `--explain` adds a `rejected` array to the JSON: every chunk that was not selected, with its token count, relevance and
 the reason. The packer's own two are `costs more than the whole budget` and `no room left`; a chunk removed as a
 duplicate is listed as `duplicate of <id> (similarity 0.93)`, and one dropped by `--min-relevance` as `below the
-relevance floor F`. Every chunk that did not make it into the prompt appears exactly once. Without the flag the
+relevance floor F`. Every chunk that did not make it into the prompt appears exactly once, in the order the input gave them, so the report
+reads next to the file it describes. Without the flag the
 document is exactly what it was before.
 
 ## The measurement

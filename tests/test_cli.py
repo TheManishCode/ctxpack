@@ -235,3 +235,26 @@ def test_the_report_says_how_much_of_the_budget_was_reserved(tmp_path, capsys):
     assert document["reserved"] == 40
     assert main([str(source), "--budget", "100"]) == 0
     assert json.loads(capsys.readouterr().out)["reserved"] == 0
+
+
+def test_the_explanation_lists_rejections_in_the_order_the_input_gave_them(tmp_path, capsys):
+    """A reviewer reads the report next to the input; rejections in the packer's internal order make that a hunt."""
+    import json
+
+    source = tmp_path / "candidates.json"
+    source.write_text(
+        json.dumps(
+            [
+                {"id": "first", "tokens": 5, "relevance": 0.2, "text": "a"},
+                {"id": "second", "tokens": 500, "relevance": 0.9, "text": "b"},
+                {"id": "third", "tokens": 5, "relevance": 0.1, "text": "c"},
+            ]
+        ),
+        encoding="utf-8",
+    )
+    # `first` is dropped by the floor and `second` by the budget: two different reasons, and the input put them in the
+    # other order than the reasons are gathered in
+    assert main([str(source), "--budget", "10", "--min-relevance", "0.5", "--explain"]) == 0
+    document = json.loads(capsys.readouterr().out)
+    assert document["selected_ids"] == []
+    assert [row["id"] for row in document["rejected"]] == ["first", "second", "third"]

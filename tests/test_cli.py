@@ -162,3 +162,27 @@ def test_explain_says_a_chunk_was_dropped_by_the_relevance_floor(tmp_path, capsy
     document = json.loads(capsys.readouterr().out)
     assert document["selected_ids"] == ["good"]
     assert {row["id"]: row["reason"] for row in document["rejected"]} == {"noise": "below the relevance floor 0.5"}
+
+
+def test_a_reserved_answer_share_is_kept_out_of_the_prompt_budget(tmp_path, capsys):
+    """The budget is the model's window, and the answer comes out of the same window: filling it all with context leaves
+    the reply nowhere to go."""
+    import json
+
+    source = tmp_path / "candidates.json"
+    source.write_text(
+        json.dumps(
+            [
+                {"id": "big", "tokens": 60, "relevance": 0.9, "text": "a long passage"},
+                {"id": "small", "tokens": 20, "relevance": 0.5, "text": "a short passage"},
+            ]
+        ),
+        encoding="utf-8",
+    )
+    assert main([str(source), "--budget", "100", "--reserve", "50"]) == 0
+    document = json.loads(capsys.readouterr().out)
+    assert document["selected_ids"] == ["small"]
+    assert document["used_tokens"] <= 50
+
+    assert main([str(source), "--budget", "100", "--reserve", "100"]) == 2
+    assert "reserve" in capsys.readouterr().err

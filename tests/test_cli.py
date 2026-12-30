@@ -142,3 +142,23 @@ def test_a_relevance_floor_keeps_a_cheap_irrelevant_chunk_out_of_the_prompt(tmp_
     assert json.loads(capsys.readouterr().out)["selected_ids"] == []
     assert main([str(source), "--budget", "100", "--min-relevance", "-1"]) == 2
     assert "min-relevance" in capsys.readouterr().err
+
+
+def test_explain_says_a_chunk_was_dropped_by_the_relevance_floor(tmp_path, capsys):
+    """Without this, "why is this passage not in the prompt" has no answer for the chunks the floor removed."""
+    import json
+
+    source = tmp_path / "candidates.json"
+    source.write_text(
+        json.dumps(
+            [
+                {"id": "good", "tokens": 40, "relevance": 0.9, "text": "the useful passage"},
+                {"id": "noise", "tokens": 5, "relevance": 0.05, "text": "barely related"},
+            ]
+        ),
+        encoding="utf-8",
+    )
+    assert main([str(source), "--budget", "100", "--min-relevance", "0.5", "--explain"]) == 0
+    document = json.loads(capsys.readouterr().out)
+    assert document["selected_ids"] == ["good"]
+    assert {row["id"]: row["reason"] for row in document["rejected"]} == {"noise": "below the relevance floor 0.5"}

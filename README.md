@@ -24,7 +24,8 @@ Invalid input returns exit status 2, with a diagnostic on stderr and no partial 
 
 `--reserve N` takes N tokens out of the budget and leaves them free: the budget is the model's window, and the answer
 comes out of the same window, so filling all of it with context leaves the reply nowhere to go. A reserve that is not
-smaller than the budget is refused.
+smaller than the budget is refused, and the report carries it as `reserved` (zero when none was asked for), so a reader
+can reconstruct the split between what went in and what was held back.
 
 `--min-relevance F` drops every chunk scoring below F before packing, however little it costs; with `--explain` each
 dropped chunk appears in `rejected` with the reason `below the relevance floor F`, so "why is this passage missing" has

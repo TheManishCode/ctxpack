@@ -107,6 +107,7 @@ def main(argv: list[str] | None = None) -> int:
         document: dict[str, object] = {
             "selected_ids": [chunk.id for chunk in chosen],
             "used_tokens": sum(chunk.tokens for chunk in chosen),
+            "reserved": args.reserve,
             "relevance": value_of(chosen),
             "removed_duplicates": removals,
         }

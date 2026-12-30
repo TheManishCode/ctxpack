@@ -186,3 +186,16 @@ def test_a_reserved_answer_share_is_kept_out_of_the_prompt_budget(tmp_path, caps
 
     assert main([str(source), "--budget", "100", "--reserve", "100"]) == 2
     assert "reserve" in capsys.readouterr().err
+
+
+def test_a_reserve_larger_than_the_budget_names_the_reserve_not_the_packer(tmp_path, capsys):
+    """With a budget of zero the reserve check was skipped, so the error came from inside the packer as "budget cannot be
+    negative" and pointed at the wrong flag."""
+    import json
+
+    source = tmp_path / "candidates.json"
+    source.write_text(json.dumps([{"id": "a", "tokens": 10, "relevance": 1.0, "text": "x"}]), encoding="utf-8")
+    assert main([str(source), "--budget", "0", "--reserve", "5"]) == 2
+    assert "reserve" in capsys.readouterr().err
+    assert main([str(source), "--budget", "0"]) == 0
+    assert json.loads(capsys.readouterr().out)["selected_ids"] == []

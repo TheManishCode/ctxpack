@@ -76,7 +76,7 @@ def main(argv: list[str] | None = None) -> int:
             raise ValueError(f"budget must be between 0 and {_MAX_BUDGET}")
         if args.reserve < 0:
             raise ValueError("reserve cannot be negative")
-        if args.reserve >= args.budget and args.budget > 0:
+        if args.reserve > args.budget or (args.reserve == args.budget and args.budget > 0):
             raise ValueError(f"reserve ({args.reserve}) must be smaller than the budget ({args.budget})")
         spendable = args.budget - args.reserve
         if args.explain and args.format != "json":

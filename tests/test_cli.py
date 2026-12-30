@@ -189,8 +189,8 @@ def test_a_reserved_answer_share_is_kept_out_of_the_prompt_budget(tmp_path, caps
 
 
 def test_a_reserve_larger_than_the_budget_names_the_reserve_not_the_packer(tmp_path, capsys):
-    """With a budget of zero the reserve check was skipped, so the error came from inside the packer as "budget cannot be
-    negative" and pointed at the wrong flag."""
+    """With a budget of zero the reserve check was skipped, so the error came from inside the packer as
+    "budget cannot be negative" and pointed at the wrong flag."""
     import json
 
     source = tmp_path / "candidates.json"

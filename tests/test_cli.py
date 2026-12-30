@@ -222,3 +222,16 @@ def test_explain_covers_the_chunks_deduplication_removed(tmp_path, capsys):
     assert document["selected_ids"] == ["first"]
     reasons = {row["id"]: row["reason"] for row in document["rejected"]}
     assert "second" in reasons and "duplicate" in reasons["second"]
+
+
+def test_the_report_says_how_much_of_the_budget_was_reserved(tmp_path, capsys):
+    """`used_tokens` alone cannot reconstruct the split: a reader has to know what was held back for the answer."""
+    import json
+
+    source = tmp_path / "candidates.json"
+    source.write_text(json.dumps([{"id": "a", "tokens": 10, "relevance": 1.0, "text": "x"}]), encoding="utf-8")
+    assert main([str(source), "--budget", "100", "--reserve", "40"]) == 0
+    document = json.loads(capsys.readouterr().out)
+    assert document["reserved"] == 40
+    assert main([str(source), "--budget", "100"]) == 0
+    assert json.loads(capsys.readouterr().out)["reserved"] == 0

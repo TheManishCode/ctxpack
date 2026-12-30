@@ -73,9 +73,11 @@ def main(argv: list[str] | None = None) -> int:
         if args.min_relevance is not None and not 0 <= args.min_relevance < math.inf:
             raise ValueError("min-relevance must be a non-negative finite score")
         chunks = _load_chunks(args.source)
+        floored: list[Chunk] = []
         if args.min_relevance is not None:
             # A chunk below the floor is noise however cheap it is: the packer fills the budget, and filling it with
             # something barely related is worse than leaving the room empty.
+            floored = [chunk for chunk in chunks if chunk.relevance < args.min_relevance]
             chunks = [chunk for chunk in chunks if chunk.relevance >= args.min_relevance]
         removals: list[dict[str, str | float]] = []
         if args.dedup_threshold is not None:
@@ -101,6 +103,14 @@ def main(argv: list[str] | None = None) -> int:
                     "reason": rejection.reason,
                 }
                 for rejection in rejected
+            ] + [
+                {
+                    "id": chunk.id,
+                    "tokens": chunk.tokens,
+                    "relevance": chunk.relevance,
+                    "reason": f"below the relevance floor {args.min_relevance}",
+                }
+                for chunk in floored
             ]
         if args.format == "text":
             order = {chunk.id: position for position, chunk in enumerate(chunks)}

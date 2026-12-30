@@ -91,11 +91,16 @@ def main(argv: list[str] | None = None) -> int:
             floored = [chunk for chunk in chunks if chunk.relevance < args.min_relevance]
             chunks = [chunk for chunk in chunks if chunk.relevance >= args.min_relevance]
         removals: list[dict[str, str | float]] = []
+        duplicates: list[tuple[Chunk, str]] = []
         if args.dedup_threshold is not None:
             dedup = deduplicate_with_matches(chunks, threshold=args.dedup_threshold)
             chunks = list(dedup.kept)
             removals = [
                 {"removed": match.removed.id, "kept": match.kept.id, "similarity": match.similarity}
+                for match in dedup.matches
+            ]
+            duplicates = [
+                (match.removed, f"duplicate of {match.kept.id} (similarity {match.similarity:.2f})")
                 for match in dedup.matches
             ]
         chosen, rejected = pack_report(chunks, min(spendable, sum(chunk.tokens for chunk in chunks)))
@@ -106,23 +111,35 @@ def main(argv: list[str] | None = None) -> int:
             "removed_duplicates": removals,
         }
         if args.explain:
-            document["rejected"] = [
-                {
-                    "id": rejection.chunk.id,
-                    "tokens": rejection.chunk.tokens,
-                    "relevance": rejection.chunk.relevance,
-                    "reason": rejection.reason,
-                }
-                for rejection in rejected
-            ] + [
-                {
-                    "id": chunk.id,
-                    "tokens": chunk.tokens,
-                    "relevance": chunk.relevance,
-                    "reason": f"below the relevance floor {args.min_relevance}",
-                }
-                for chunk in floored
-            ]
+            document["rejected"] = (
+                [
+                    {
+                        "id": rejection.chunk.id,
+                        "tokens": rejection.chunk.tokens,
+                        "relevance": rejection.chunk.relevance,
+                        "reason": rejection.reason,
+                    }
+                    for rejection in rejected
+                ]
+                + [
+                    {
+                        "id": chunk.id,
+                        "tokens": chunk.tokens,
+                        "relevance": chunk.relevance,
+                        "reason": f"below the relevance floor {args.min_relevance}",
+                    }
+                    for chunk in floored
+                ]
+                + [
+                    {
+                        "id": chunk.id,
+                        "tokens": chunk.tokens,
+                        "relevance": chunk.relevance,
+                        "reason": reason,
+                    }
+                    for chunk, reason in duplicates
+                ]
+            )
         if args.format == "text":
             order = {chunk.id: position for position, chunk in enumerate(chunks)}
             empty = [chunk.id for chunk in chosen if not chunk.text.strip()]

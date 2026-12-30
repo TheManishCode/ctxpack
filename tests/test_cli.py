@@ -199,3 +199,26 @@ def test_a_reserve_larger_than_the_budget_names_the_reserve_not_the_packer(tmp_p
     assert "reserve" in capsys.readouterr().err
     assert main([str(source), "--budget", "0"]) == 0
     assert json.loads(capsys.readouterr().out)["selected_ids"] == []
+
+
+def test_explain_covers_the_chunks_deduplication_removed(tmp_path, capsys):
+    """`--explain` promises every chunk that was not selected; a duplicate that was dropped was missing from it, so the
+    one report that answers "why is this passage missing" had a hole in it."""
+    import json
+
+    passage = "the same passage, word for word, in both chunks"
+    source = tmp_path / "candidates.json"
+    source.write_text(
+        json.dumps(
+            [
+                {"id": "first", "tokens": 10, "relevance": 0.9, "text": passage},
+                {"id": "second", "tokens": 10, "relevance": 0.8, "text": passage},
+            ]
+        ),
+        encoding="utf-8",
+    )
+    assert main([str(source), "--budget", "100", "--dedup-threshold", "0.9", "--explain"]) == 0
+    document = json.loads(capsys.readouterr().out)
+    assert document["selected_ids"] == ["first"]
+    reasons = {row["id"]: row["reason"] for row in document["rejected"]}
+    assert "second" in reasons and "duplicate" in reasons["second"]

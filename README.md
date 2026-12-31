@@ -20,7 +20,7 @@ The input is a JSON array of objects with a unique `id`, positive integer `token
 and optional `text`. Token counts come from the caller; this command does not tokenize or contact a model. The
 command supports budgets from zero through 262,144 tokens. Omit `--dedup-threshold` to pack the supplied records
 without removing text matches. JSON output lists selected IDs, the budget it packed against, used tokens, the reserved share, total relevance and any duplicate matches.
-Invalid input returns exit status 2, with a diagnostic on stderr and no partial JSON on stdout.
+Invalid input returns exit status 2, with a diagnostic on stderr and no partial JSON on stdout. With `--format text` the prompt is the whole of stdout, so what was left out of it - duplicates removed and chunks under the floor - is counted on stderr.
 
 `--reserve N` takes N tokens out of the budget and leaves them free: the budget is the model's window, and the answer
 comes out of the same window, so filling all of it with context leaves the reply nowhere to go. A reserve that is not

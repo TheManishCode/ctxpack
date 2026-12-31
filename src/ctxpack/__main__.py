@@ -155,6 +155,15 @@ def main(argv: list[str] | None = None) -> int:
                 )
             # The caller's own order, not the packer's: a prompt reads as a sequence, and the sequence is theirs.
             report = "\n\n".join(chunk.text for chunk in sorted(chosen, key=lambda chunk: order[chunk.id]))
+            # The prompt is the whole of stdout, so what was dropped from it is said on stderr: a chunk removed as a
+            # duplicate or by the floor is otherwise simply absent, with nothing to say it was ever there.
+            if removals:
+                print(f"ctxpack: {len(removals)} duplicate chunk(s) removed", file=sys.stderr)
+            if floored:
+                print(
+                    f"ctxpack: {len(floored)} below the relevance floor {args.min_relevance}",
+                    file=sys.stderr,
+                )
         else:
             report = json.dumps(document, allow_nan=False)
     except (OSError, ValueError, OverflowError) as error:

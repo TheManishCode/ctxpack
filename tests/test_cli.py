@@ -258,3 +258,21 @@ def test_the_explanation_lists_rejections_in_the_order_the_input_gave_them(tmp_p
     document = json.loads(capsys.readouterr().out)
     assert document["selected_ids"] == []
     assert [row["id"] for row in document["rejected"]] == ["first", "second", "third"]
+
+
+def test_the_report_names_the_budget_it_packed_against(tmp_path, capsys):
+    """`used_tokens: 10` says nothing on its own: a reader of the report had to go back to the command line to learn
+    what the ten was spent out of, and a stored report lost that entirely."""
+    source = tmp_path / "chunks.json"
+    source.write_text(
+        '[{"id": "a", "tokens": 5, "relevance": 0.9, "text": "alpha"},'
+        ' {"id": "b", "tokens": 8, "relevance": 0.5, "text": "beta"}]',
+        encoding="utf-8",
+    )
+
+    assert main([str(source), "--budget", "10", "--reserve", "2", "--explain"]) == 0
+    document = json.loads(capsys.readouterr().out)
+
+    assert document["budget"] == 10
+    assert document["reserved"] == 2
+    assert document["used_tokens"] <= document["budget"] - document["reserved"]

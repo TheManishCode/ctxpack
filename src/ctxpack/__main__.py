@@ -107,6 +107,7 @@ def main(argv: list[str] | None = None) -> int:
         chosen, rejected = pack_report(chunks, min(spendable, sum(chunk.tokens for chunk in chunks)))
         document: dict[str, object] = {
             "selected_ids": [chunk.id for chunk in chosen],
+            "budget": args.budget,
             "used_tokens": sum(chunk.tokens for chunk in chosen),
             "reserved": args.reserve,
             "relevance": value_of(chosen),

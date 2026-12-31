@@ -276,3 +276,26 @@ def test_the_report_names_the_budget_it_packed_against(tmp_path, capsys):
     assert document["budget"] == 10
     assert document["reserved"] == 2
     assert document["used_tokens"] <= document["budget"] - document["reserved"]
+
+
+def test_the_prompt_says_on_stderr_what_it_left_out(tmp_path, capsys):
+    """The text output is the prompt itself, so a chunk dropped as a duplicate or by the floor simply was not there, and
+    the person who asked for the prompt had no way to see that anything had been removed."""
+    source = tmp_path / "chunks.json"
+    source.write_text(
+        '[{"id": "a", "tokens": 4, "relevance": 0.9, "text": "the same passage"},'
+        ' {"id": "b", "tokens": 4, "relevance": 0.8, "text": "the same passage"},'
+        ' {"id": "c", "tokens": 4, "relevance": 0.05, "text": "barely related"}]',
+        encoding="utf-8",
+    )
+
+    assert (
+        main([str(source), "--budget", "20", "--dedup-threshold", "0.9", "--min-relevance", "0.5", "--format", "text"])
+        == 0
+    )
+    captured = capsys.readouterr()
+
+    assert "the same passage" in captured.out
+    assert "barely related" not in captured.out
+    assert "1 duplicate" in captured.err
+    assert "1 below the relevance floor" in captured.err

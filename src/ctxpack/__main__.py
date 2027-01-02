@@ -15,6 +15,15 @@ _MAX_BUDGET = 262_144
 
 
 def _load_chunks(path: Path) -> list[Chunk]:
+    try:
+        return _load_chunks_from(path)
+    except ValueError as error:
+        # A decode error and a record error both named no file, so a caller with more than one input could not tell
+        # which one to open.
+        raise ValueError(f"{path}: {error}") from error
+
+
+def _load_chunks_from(path: Path) -> list[Chunk]:
     raw = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(raw, list):
         raise ValueError("the input must be a JSON array of context records")

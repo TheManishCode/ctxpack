@@ -299,3 +299,18 @@ def test_the_prompt_says_on_stderr_what_it_left_out(tmp_path, capsys):
     assert "barely related" not in captured.out
     assert "1 duplicate" in captured.err
     assert "1 below the relevance floor" in captured.err
+
+
+def test_a_malformed_input_names_the_file_it_came_from(tmp_path, capsys):
+    """The decode error and the record errors named no file, so a caller with more than one input could not tell which
+    one to open."""
+    broken = tmp_path / "broken.json"
+    broken.write_text("{", encoding="utf-8")
+    assert main([str(broken), "--budget", "10"]) == 2
+    err = capsys.readouterr().err
+    assert str(broken) in err
+
+    wrong = tmp_path / "wrong.json"
+    wrong.write_text('[{"id": "a", "tokens": -1, "relevance": 1.0, "text": "x"}]', encoding="utf-8")
+    assert main([str(wrong), "--budget", "10"]) == 2
+    assert str(wrong) in capsys.readouterr().err
